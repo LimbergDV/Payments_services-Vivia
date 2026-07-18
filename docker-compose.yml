@@ -1,0 +1,15 @@
+# Postgres local para desarrollo (puerto 5433 para no chocar con el del backend).
+services:
+  db:
+    image: postgres:16
+    container_name: vivia-pay-db
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: vivia_payments
+    ports:
+      - "5433:5432"
+    volumes:
+      - vivia_pay_pgdata:/var/lib/postgresql/data
+
+volumes:
+  vivia_pay_pgdata:
