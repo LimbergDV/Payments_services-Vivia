@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.application.use_cases.create_payment_checkout import CreatePaymentCheckout
 from app.application.use_cases.get_premium_status import GetPremiumStatus
 from app.application.use_cases.handle_stripe_event import HandleStripeEvent
+from app.application.use_cases.list_payment_history import ListPaymentHistory
 from app.core.config import Settings, get_settings
 from app.core.security import AuthenticatedUser, decode_token, require_lessor
 from app.domain.exceptions import UnauthorizedError
@@ -48,6 +49,10 @@ def get_create_checkout(
 
 def get_premium_status_uc(db: Session = Depends(get_db)) -> GetPremiumStatus:
     return GetPremiumStatus(premium=SqlPremiumAccessRepository(db))
+
+
+def get_payment_history_uc(db: Session = Depends(get_db)) -> ListPaymentHistory:
+    return ListPaymentHistory(payments=SqlPaymentRepository(db))
 
 
 def get_handle_stripe_event(

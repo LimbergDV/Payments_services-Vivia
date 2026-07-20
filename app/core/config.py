@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     stripe_cancel_url: str = "viviaapp://premium/cancel"
     premium_days_per_payment: int = 30
     premium_amount: float = 250.0
+    oxxo_expires_after_days: int = 3  # vida del voucher OXXO (Stripe permite 1-7)
 
     # JWT (mismo secreto y algoritmo que el backend Spring)
     jwt_secret: str = "UnaClaveSecretaMuyLargaYSeguraParaQueHMACFuncioneCorrectamente123456"

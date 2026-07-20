@@ -7,7 +7,11 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from app.application.ports.payment_gateway import CheckoutResult, PaymentGateway
+from app.application.ports.payment_gateway import (
+    CheckoutRequest,
+    CheckoutResult,
+    PaymentGateway,
+)
 from app.domain.entities.payment import Payment, PaymentMethod, PaymentStatus
 from app.domain.repositories.payment_repository import PaymentRepository
 
@@ -25,12 +29,17 @@ class CreatePaymentCheckout:
         self._price_id = price_id
         self._amount = amount
 
-    def execute(self, user_id: UUID, method: PaymentMethod) -> CheckoutResult:
+    def execute(
+        self, user_id: UUID, method: PaymentMethod, customer_email: str | None = None
+    ) -> CheckoutResult:
         # 1. Crear la sesión de checkout en la pasarela.
         result = self._gateway.create_checkout(
-            user_id=user_id,
-            method=method,
-            amount_price_id=self._price_id,
+            CheckoutRequest(
+                user_id=user_id,
+                method=method,
+                price_id=self._price_id,
+                customer_email=customer_email,
+            )
         )
 
         # 2. Registrar el pago como PENDING (para card se confirmará casi al

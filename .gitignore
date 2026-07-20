@@ -20,3 +20,5 @@ CLAUDE.md
 claude.log
 claude.log.*
 docs/*
+.claude/*
+.claude/

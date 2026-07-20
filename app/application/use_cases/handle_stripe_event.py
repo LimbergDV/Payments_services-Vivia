@@ -7,11 +7,12 @@ Spring.
 from __future__ import annotations
 
 import logging
+from datetime import datetime
 from uuid import UUID
 
 from app.application.ports.backend_notifier import BackendNotifier
 from app.application.ports.payment_gateway import PaymentGateway, WebhookEvent
-from app.domain.entities.payment import PaymentStatus
+from app.domain.entities.payment import Payment, PaymentStatus
 from app.domain.entities.premium_access import PremiumAccess
 from app.domain.repositories.payment_repository import PaymentRepository
 from app.domain.repositories.premium_access_repository import PremiumAccessRepository
@@ -79,14 +80,36 @@ class HandleStripeEvent:
             payment.status = PaymentStatus.EXPIRED
             self._payments.save(payment)
         else:
-            # p.ej. "checkout.session.completed" de OXXO/SPEI (aún unpaid):
-            # el voucher ya existe pero el pago sigue PENDING. Nada que otorgar.
-            logger.info("Evento sin efecto de premium: %s", event.type)
+            # p.ej. "checkout.session.completed" de OXXO/SPEI (aún unpaid): el
+            # voucher ya existe; guardamos su referencia/URL para mostrárselos al
+            # usuario. El pago sigue PENDING hasta que entre el dinero.
+            self._store_voucher(payment, event)
+
+    def _store_voucher(self, payment: Payment, event: WebhookEvent) -> None:
+        if event.reference:
+            payment.reference = event.reference
+        if event.voucher_url:
+            payment.voucher_url = event.voucher_url
+        if event.payment_intent_id:
+            payment.stripe_payment_intent_id = event.payment_intent_id
+        self._payments.save(payment)
+        logger.info("Voucher guardado para session %s (pago pendiente)", event.session_id)
 
     def _grant_premium(self, user_id: UUID) -> None:
         access = self._premium.get(user_id) or PremiumAccess(user_id=user_id)
         access.extend(self._premium_days)
         self._premium.save(access)
-        # Notificar al backend Spring (con reintentos dentro del notifier).
         assert access.premium_until is not None
-        self._notifier.notify_premium_updated(user_id, access.premium_until)
+        self._notify_backend(user_id, access.premium_until)
+
+    def _notify_backend(self, user_id: UUID, premium_until: datetime) -> None:
+        # El premium YA se otorgó localmente. Si Spring está caído, lo registramos
+        # y seguimos: el webhook debe responder 200 igual (Stripe no reintenta en
+        # vano). Se endurecerá cuando conectemos Spring de verdad.
+        try:
+            self._notifier.notify_premium_updated(user_id, premium_until)
+        except Exception:  # noqa: BLE001 - resiliencia deliberada del webhook
+            logger.exception(
+                "No se pudo notificar a Spring (premium ya otorgado localmente): user=%s",
+                user_id,
+            )

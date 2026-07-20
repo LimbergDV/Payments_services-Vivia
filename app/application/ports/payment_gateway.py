@@ -14,6 +14,15 @@ from app.domain.entities.payment import PaymentMethod
 
 
 @dataclass
+class CheckoutRequest:
+    """Datos para crear un checkout (se agrupan para no pasar N parámetros)."""
+    user_id: UUID
+    method: PaymentMethod
+    price_id: str
+    customer_email: str | None = None  # requerido por OXXO; opcional para tarjeta
+
+
+@dataclass
 class CheckoutResult:
     """Lo que devuelve la pasarela al crear un checkout."""
     checkout_url: str
@@ -36,12 +45,7 @@ class WebhookEvent:
 
 class PaymentGateway(ABC):
     @abstractmethod
-    def create_checkout(
-        self,
-        user_id: UUID,
-        method: PaymentMethod,
-        amount_price_id: str,
-    ) -> CheckoutResult:
+    def create_checkout(self, request: CheckoutRequest) -> CheckoutResult:
         """Crea una sesión de pago (mode=payment) para el método dado."""
         ...
 
