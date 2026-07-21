@@ -1,0 +1,79 @@
+name: Deploy Payments
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    # Secrets del entorno production (mismos EC2_* que el monorepo vps):
+    #   EC2_HOST, EC2_USERNAME, EC2_SSH_KEY
+    #   PAYMENTS_DATABASE_URL, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET,
+    #   STRIPE_PRICE_ID, STRIPE_SUCCESS_URL, STRIPE_CANCEL_URL,
+    #   PREMIUM_DAYS_PER_PAYMENT, JWT_SECRET (idéntico a vivia), INTERNAL_API_KEY
+    environment: production
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # ── SSH (misma llave que el monorepo) ────────────────────────────────────
+      - name: Configurar SSH
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.EC2_SSH_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "${{ secrets.EC2_HOST }}" >> ~/.ssh/known_hosts
+
+      # El servicio vive en ~/vps/Payments_services-Vivia/ para compartir la
+      # vivia_network con los demás compose. El monorepo excluye esta carpeta de
+      # su rsync --delete, así que ambos deploys conviven sin pisarse.
+      - name: Sincronizar archivos al servidor
+        run: |
+          ssh -i ~/.ssh/deploy_key "${{ secrets.EC2_USERNAME }}@${{ secrets.EC2_HOST }}" \
+            "mkdir -p ~/vps/Payments_services-Vivia"
+
+          rsync -az --delete \
+            --exclude='.git/' \
+            --exclude='__pycache__/' \
+            --exclude='.venv/' \
+            --exclude='.env' \
+            -e "ssh -i ~/.ssh/deploy_key" \
+            ./ "${{ secrets.EC2_USERNAME }}@${{ secrets.EC2_HOST }}:~/vps/Payments_services-Vivia/"
+
+      # ── Deploy: genera .env desde secrets y levanta compose ──────────────────
+      - name: Desplegar
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USERNAME }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          script: |
+            set -e
+            cd ~/vps/Payments_services-Vivia
+
+            cat > .env << EOF
+            DATABASE_URL=${{ secrets.PAYMENTS_DATABASE_URL }}
+            STRIPE_SECRET_KEY=${{ secrets.STRIPE_SECRET_KEY }}
+            STRIPE_WEBHOOK_SECRET=${{ secrets.STRIPE_WEBHOOK_SECRET }}
+            STRIPE_PRICE_ID=${{ secrets.STRIPE_PRICE_ID }}
+            STRIPE_SUCCESS_URL=${{ secrets.STRIPE_SUCCESS_URL }}
+            STRIPE_CANCEL_URL=${{ secrets.STRIPE_CANCEL_URL }}
+            PREMIUM_DAYS_PER_PAYMENT=${{ secrets.PREMIUM_DAYS_PER_PAYMENT }}
+            JWT_SECRET=${{ secrets.JWT_SECRET }}
+            JWT_ALGORITHM=HS256
+            BACKEND_INTERNAL_URL=http://vivia-app:8080
+            INTERNAL_API_KEY=${{ secrets.INTERNAL_API_KEY }}
+            EOF
+
+            # La red la crea infra normalmente; el || true la hace idempotente.
+            docker network create vivia_network 2>/dev/null || true
+
+            # up --build reconstruye la imagen con el código recién sincronizado;
+            # el command del compose corre `alembic upgrade head` antes de uvicorn.
+            docker compose -f compose.yml up -d --build
+            docker image prune -f
+
+            echo "=== Estado ==="
+            docker ps --filter "name=vivia-payments" --format "table {{.Names}}\t{{.Status}}"
