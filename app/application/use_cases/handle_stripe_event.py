@@ -27,6 +27,9 @@ _SUCCESS_EVENTS = {
 _COMPLETED_EVENT = "checkout.session.completed"
 _FAIL_EVENTS = {"checkout.session.async_payment_failed"}
 _EXPIRE_EVENTS = {"checkout.session.expired"}
+# Únicos tipos que este handler procesa. Stripe emite además charge.*,
+# payment_intent.* del mismo pago; esos se ignoran sin buscar el pago.
+_HANDLED_EVENTS = _SUCCESS_EVENTS | {_COMPLETED_EVENT} | _FAIL_EVENTS | _EXPIRE_EVENTS
 
 
 class HandleStripeEvent:
@@ -49,7 +52,12 @@ class HandleStripeEvent:
         #    WebhookVerificationError si la firma es inválida.
         event: WebhookEvent = self._gateway.verify_and_parse_webhook(payload, signature)
 
-        # 2. Idempotencia: si ya procesamos este event_id, salir.
+        # 2. Descartar los tipos que no procesamos (charge.*, payment_intent.*).
+        if event.type not in _HANDLED_EVENTS:
+            logger.debug("Evento no procesado, se ignora: %s", event.type)
+            return
+
+        # 3. Idempotencia: si ya procesamos este event_id, salir.
         if not self._payments.mark_event_processed(event.event_id):
             logger.info("Evento duplicado ignorado: %s", event.event_id)
             return

@@ -22,3 +22,5 @@ claude.log.*
 docs/*
 .claude/*
 .claude/
+
+.DS_Store
