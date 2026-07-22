@@ -27,7 +27,7 @@ class Settings(BaseSettings):
 
     # JWT (mismo secreto y algoritmo que el backend Spring)
     jwt_secret: str = "UnaClaveSecretaMuyLargaYSeguraParaQueHMACFuncioneCorrectamente123456"
-    jwt_algorithm: str = "HS256"
+    jwt_algorithm: str = "HS512"
 
     # Integración con el backend Spring
     backend_internal_url: str = "http://localhost:8080"

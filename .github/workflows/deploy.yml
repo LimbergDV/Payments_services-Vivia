@@ -62,7 +62,7 @@ jobs:
             STRIPE_CANCEL_URL=${{ secrets.STRIPE_CANCEL_URL }}
             PREMIUM_DAYS_PER_PAYMENT=${{ secrets.PREMIUM_DAYS_PER_PAYMENT }}
             JWT_SECRET=${{ secrets.JWT_SECRET }}
-            JWT_ALGORITHM=HS256
+            JWT_ALGORITHM=HS512
             BACKEND_INTERNAL_URL=http://vivia-app:8080
             INTERNAL_API_KEY=${{ secrets.INTERNAL_API_KEY }}
             EOF

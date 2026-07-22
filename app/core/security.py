@@ -1,6 +1,6 @@
 """Validación del JWT emitido por el backend Spring.
 
-Capa CORE. El backend firma con HS256 y un secreto compartido. El token trae
+Capa CORE. El backend firma con HS512 y un secreto compartido. El token trae
 los claims: `sub` (email), `role` (ROLE_LESSOR / ROLE_LESSEE) y `userId` (UUID).
 Aquí solo lo VALIDAMOS y extraemos esos datos; no emitimos tokens.
 """
